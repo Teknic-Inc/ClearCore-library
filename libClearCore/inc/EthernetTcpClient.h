@@ -50,6 +50,10 @@ namespace ClearCore {
 
     For more detailed information on the ClearCore Ethernet system, check out
     the \ref EthernetMain informational page.
+
+    \attention Breaking changes as of v1.8
+    - The EthernetTcp::ConnectionState() function now returns a pointer to an instance
+    of TcpData::TcpDataState instead of a pointer to an instance of TcpData.
 **/
 class EthernetTcpClient : public EthernetTcp {
 

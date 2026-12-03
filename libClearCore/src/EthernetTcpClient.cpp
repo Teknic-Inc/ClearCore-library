@@ -48,7 +48,7 @@ bool EthernetTcpClient::Connect(IpAddress ip, uint16_t port) {
         return false;
     }
     if (m_tcpData == nullptr) {
-        m_tcpData = static_cast<TcpData *>(calloc(1, sizeof(TcpData)));
+        m_tcpData.alloc();
         if (m_tcpData == nullptr) {
             // Couldn't allocate TCP state.
             return false;
@@ -57,14 +57,17 @@ bool EthernetTcpClient::Connect(IpAddress ip, uint16_t port) {
 
     m_tcpData->pcb = tcp_new();
     if (m_tcpData->pcb == nullptr) {
-        free(m_tcpData);
+        m_tcpData.release();
         // Couldn't allocate TCP PCB.
         return false;
     }
     tcp_nagle_disable(m_tcpData->pcb);
 
     // Pass the TCP state to TCP callbacks.
-    tcp_arg(m_tcpData->pcb, m_tcpData);
+    tcp_arg(m_tcpData->pcb, m_tcpData.get());
+
+    // Setup the error handler in case something goes wrong.
+    tcp_err(m_tcpData->pcb, TcpError);
 
     m_tcpData->state = CLOSED;
 
@@ -82,7 +85,6 @@ bool EthernetTcpClient::Connect(IpAddress ip, uint16_t port) {
         // Timeout for connection established.
         if ((elapsed > m_connectionTimeout) || (m_tcpData->state == CLOSING)) {
             Close();
-            free(m_tcpData);
             m_tcpData = nullptr;
             return false;
         }
@@ -171,10 +173,11 @@ void EthernetTcpClient::Close() {
     }
     // Close the TCP connection with FIN.
     if (m_tcpData->state != CLOSING) {
-        TcpClose(m_tcpData->pcb, m_tcpData);
+        TcpClose(m_tcpData->pcb, m_tcpData.get());
     }
-    free(m_tcpData);
-    m_tcpData = nullptr;
+	m_tcpData = nullptr;
+    // Flush the received data.
+    FlushInput();
 }
 
 uint32_t EthernetTcpClient::Send(const uint8_t *buffer, uint32_t size) {

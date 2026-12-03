@@ -49,16 +49,77 @@ class EthernetTcp {
 
 public:
     /**
-        ClearCore TCP connection state.
+        ClearCore shared TCP connection data.
     **/
-    typedef struct {
-        struct tcp_pcb *pcb;    /*!< The LwIP PCB for the TCP connection. */
-        uint16_t dataHead;      /*!< The head of the incoming data buffer. */
-        uint16_t dataTail;      /*!< The tail of the incoming data buffer. */
-        tcp_state state;        /*!< The state of this tcp_data. */
-        uint8_t data[TCP_DATA_BUFFER_SIZE]; /*!< The incoming data buffer for
-                                                        this TCP connection. */
-    } TcpData;
+    class TcpData {
+        public:
+            typedef struct {
+                struct tcp_pcb *pcb;    /*!< The LwIP PCB for the TCP connection. */
+                uint16_t dataHead;      /*!< The head of the incoming data buffer. */
+                uint16_t dataTail;      /*!< The tail of the incoming data buffer. */
+                tcp_state state;        /*!< The state of this tcp_data. */
+                uint8_t data[TCP_DATA_BUFFER_SIZE]; /*!< The incoming data buffer for
+                                                                this TCP connection. */
+            } TcpDataState;
+            /**
+                Construct TCP connection data with no existing TCP state information.
+            **/
+            TcpData();
+
+            /**
+                Construct TCP connection data with existing TCP state information.
+            **/
+            TcpData(TcpData* data);
+
+            /**
+                Free TCP connection data resources upon leaving scope.
+            **/
+            ~TcpData();
+
+            /**
+                Copy TCP connection data.
+            **/
+            TcpData(const TcpData& data);
+
+            /**
+                Operator overloads.
+            **/
+            void operator=(nullptr_t);
+            void operator=(TcpData data);
+            TcpDataState* operator->() const;
+            TcpDataState& operator*() const;
+            bool operator==(const TcpData& data) const;
+            bool operator!=(const TcpData& data) const;
+            bool operator==(const nullptr_t) const;
+            bool operator!=(const nullptr_t) const;
+
+            /**
+                Access to the raw TCP data state.
+            **/
+            TcpDataState* get() const;
+
+            /**
+                Release access to the raw TCP data.
+            **/
+            void release();
+
+            /**
+                Create a new instance of the raw TCP data.
+            **/
+            void alloc();
+
+        private:
+            /**
+                Update reference counts.
+            **/
+            void update();
+
+            /**
+                The raw TCP state and reference counter.
+            **/
+            size_t* m_refs;
+            TcpDataState* m_data;    /*!< The LwIP PCB for the TCP connection. */
+    };
 
     /**
         Construct a TCP connection with no existing TCP state information.
@@ -68,7 +129,8 @@ public:
     /**
         Construct a TCP connection with existing TCP state information.
     **/
-    EthernetTcp(TcpData *tcpData);
+    EthernetTcp(TcpData* tcpData);
+    EthernetTcp(TcpData tcpData);
 
     /**
         \brief Send a TCP packet.
@@ -120,13 +182,13 @@ public:
 
         \return Returns the local port number.
     **/
-    volatile const TcpData *ConnectionState() {
-        return m_tcpData;
-    }
+    volatile const TcpData::TcpDataState* ConnectionState() {
+        return m_tcpData.get();
+	}
 
 protected:
     // The TCP state.
-    TcpData *m_tcpData;
+    TcpData m_tcpData;
 
 };  // EthernetTcp
 
@@ -166,10 +228,9 @@ err_t TcpSend(void *arg, struct tcp_pcb *tpcb, u16_t len);
 /**
     Closes a TCP connection.
 **/
-void TcpClose(struct tcp_pcb *pcb, EthernetTcp::TcpData *data);
+void TcpClose(struct tcp_pcb *pcb, EthernetTcp::TcpData::TcpDataState *data);
 #endif // !HIDE_FROM_DOXYGEN
 
 } // ClearCore namespace
 #endif // !HIDE_FROM_DOXYGEN
 #endif // !__ETHERNETTCP_H__
-

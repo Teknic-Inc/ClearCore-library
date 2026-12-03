@@ -26,7 +26,13 @@
 
 namespace ClearCore {
 
-EthernetTcp::EthernetTcp(TcpData *tcpData)
+EthernetTcp::EthernetTcp(TcpData *tcpData) {
+    if (tcpData != nullptr) {
+        m_tcpData = *tcpData;
+    }
+}
+
+EthernetTcp::EthernetTcp(TcpData tcpData)
     : m_tcpData(tcpData) {}
 
 uint32_t EthernetTcp::Send(uint8_t charToSend) {
@@ -45,7 +51,7 @@ uint16_t EthernetTcp::LocalPort() {
     Allows a TCP server to accept clients.
 **/
 err_t TcpAccept(void *arg, struct tcp_pcb *newpcb, err_t err) {
-    EthernetTcp::TcpData **tcpClientData = (EthernetTcp::TcpData **)arg;
+    EthernetTcp::TcpData* tcpClientData = (EthernetTcp::TcpData *)arg;
 
     // Set the priority for the new TCP connection. Make this higher than min?
     tcp_setprio(newpcb, TCP_PRIO_MIN);
@@ -57,10 +63,10 @@ err_t TcpAccept(void *arg, struct tcp_pcb *newpcb, err_t err) {
         return ERR_ARG;
     }
 
-    EthernetTcp::TcpData *clientData =
-        (EthernetTcp::TcpData *)calloc(1, sizeof(EthernetTcp::TcpData));
+    EthernetTcp::TcpData clientData;
+    clientData.alloc();
     if (clientData == nullptr) {
-        TcpClose(newpcb, clientData);
+        TcpClose(newpcb, clientData.get());
         return ERR_MEM;
     }
 
@@ -79,13 +85,12 @@ err_t TcpAccept(void *arg, struct tcp_pcb *newpcb, err_t err) {
     }
 
     if (!accepted) {
-        TcpClose(newpcb, clientData);
-        free(clientData);
+        TcpClose(newpcb, clientData.get());
         return ERR_MEM;
     }
     tcp_nagle_disable(newpcb);
 
-    tcp_arg(newpcb, clientData);
+    tcp_arg(newpcb, clientData.get());
     tcp_recv(newpcb, TcpReceive);
     tcp_err(newpcb, TcpError);
     tcp_sent(newpcb, TcpSend);
@@ -97,7 +102,7 @@ err_t TcpAccept(void *arg, struct tcp_pcb *newpcb, err_t err) {
     The TCP connection callback.
 **/
 err_t TcpConnect(void *arg, struct tcp_pcb *tpcb, err_t err) {
-    EthernetTcp::TcpData *data = (EthernetTcp::TcpData *)arg;
+    EthernetTcp::TcpData::TcpDataState *data = (EthernetTcp::TcpData::TcpDataState *)arg;
 
     if (data == nullptr) {
         return ERR_ARG;
@@ -115,7 +120,6 @@ err_t TcpConnect(void *arg, struct tcp_pcb *tpcb, err_t err) {
 
     tcp_recv(tpcb, TcpReceive);
     tcp_sent(tpcb, TcpSend);
-    tcp_err(tpcb, TcpError);
 
     return ERR_OK;
 }
@@ -124,7 +128,7 @@ err_t TcpConnect(void *arg, struct tcp_pcb *tpcb, err_t err) {
     The TCP connection error callback.
 **/
 void TcpError(void *arg, err_t err) {
-    EthernetTcp::TcpData *data = (EthernetTcp::TcpData *)arg;
+    EthernetTcp::TcpData::TcpDataState *data = (EthernetTcp::TcpData::TcpDataState *)arg;
 
     if ((data == nullptr) || (err == ERR_OK)) {
         return;
@@ -144,8 +148,8 @@ void TcpError(void *arg, err_t err) {
     must NOT have freed it.
 **/
 err_t TcpReceive(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t err) {
-    EthernetTcp::TcpData *tcpClientData =
-        static_cast<EthernetTcp::TcpData *>(arg);
+    EthernetTcp::TcpData::TcpDataState *tcpClientData =
+        static_cast<EthernetTcp::TcpData::TcpDataState *>(arg);
     if (tcpClientData == nullptr) {
         return ERR_ARG;
     }
@@ -201,7 +205,7 @@ err_t TcpReceive(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t err) {
 **/
 err_t TcpSend(void *arg, struct tcp_pcb *tpcb, u16_t len) {
     (void)len;
-    EthernetTcp::TcpData *data = (EthernetTcp::TcpData *)arg;
+    EthernetTcp::TcpData::TcpDataState *data = (EthernetTcp::TcpData::TcpDataState *)arg;
 
     // Either the TCP PCB couldn't be allocated or the PCB target is wrong.
     if (data == nullptr || data->pcb != tpcb) {
@@ -213,13 +217,19 @@ err_t TcpSend(void *arg, struct tcp_pcb *tpcb, u16_t len) {
 /**
     Closes a TCP connection.
 **/
-void TcpClose(struct tcp_pcb *pcb, EthernetTcp::TcpData *data) {
+void TcpClose(struct tcp_pcb *pcb, EthernetTcp::TcpData::TcpDataState *data) {
     // Remove all the callbacks.
-    tcp_accept(pcb, nullptr);
-    tcp_err(pcb, nullptr);
-    tcp_poll(pcb, nullptr, 0);
-    tcp_recv(pcb, nullptr);
-    tcp_sent(pcb, nullptr);
+    if (pcb != nullptr) {
+        if (pcb->state == LISTEN) {
+            tcp_accept(pcb, nullptr);
+        }
+        else {
+            tcp_err(pcb, nullptr);
+            tcp_poll(pcb, nullptr, 0);
+            tcp_recv(pcb, nullptr);
+            tcp_sent(pcb, nullptr);
+        }
+    }
 
     // Close the TCP connection and free the PCB.
     tcp_close(pcb);

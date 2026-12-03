@@ -37,7 +37,7 @@ EthernetTcpServer::EthernetTcpServer(uint16_t port)
 void EthernetTcpServer::Begin() {
     if (m_tcpData == nullptr) {
         // Allocate
-        m_tcpData = static_cast<TcpData *>(calloc(1, sizeof(TcpData)));
+        m_tcpData.alloc();
     }
     if (m_tcpData->pcb != nullptr) {
         // Need to call stop() first. Server already in session.
@@ -60,7 +60,7 @@ void EthernetTcpServer::Begin() {
     err_t err = tcp_bind(m_tcpData->pcb, &ip, m_serverPort);
     if (err != ERR_OK) {
         // Could not bind TCP PCB to the port.
-        TcpClose(m_tcpData->pcb, m_tcpData);
+        TcpClose(m_tcpData->pcb, m_tcpData.get());
         return;
     }
 
@@ -81,16 +81,14 @@ EthernetTcpClient EthernetTcpServer::Available() {
     EthernetTcpClient client;
 
     for (uint8_t iClient = 0; iClient < CLIENT_MAX; iClient++) {
-        TcpData *clientData = m_tcpDataClient[iClient];
-        if (clientData == nullptr) {
+        if (m_tcpDataClient[iClient] == nullptr) {
             continue;
         }
 
-        client = EthernetTcpClient(clientData);
+        client = EthernetTcpClient(&m_tcpDataClient[iClient]);
 
         // Clean out stale/old/'disconnected' references.
         if (!client.Connected() && client.BytesAvailable() == 0) {
-            free(clientData);
             m_tcpDataClient[iClient] = nullptr;
             continue;
         }
@@ -113,17 +111,15 @@ EthernetTcpClient EthernetTcpServer::Accept() {
     EthernetTcpClient client;
 
     for (uint8_t iClient = 0; iClient < CLIENT_MAX; iClient++) {
-        TcpData *clientData = m_tcpDataClient[iClient];
         // Skip null or empty references.
-        if (clientData == nullptr) {
+        if (m_tcpDataClient[iClient] == nullptr) {
             continue;
         }
 
-        client = EthernetTcpClient(clientData);
+        client = EthernetTcpClient(&m_tcpDataClient[iClient]);
 
         // Clean out stale/old/'disconnected' references.
         if (!client.Connected()) {
-            free(clientData);
             m_tcpDataClient[iClient] = nullptr;
             continue;
         }
@@ -141,13 +137,12 @@ uint32_t EthernetTcpServer::Send(const uint8_t *buff, uint32_t size) {
     EthernetMgr.Refresh();
 
     for (uint8_t iClient = 0; iClient < CLIENT_MAX; iClient++) {
-        TcpData *clientData = m_tcpDataClient[iClient];
-        EthernetTcpClient client = EthernetTcpClient(clientData);
+        EthernetTcpClient client = EthernetTcpClient(&m_tcpDataClient[iClient]);
         // Don't send data to empty or closed connections.
         if (!client.Connected()) {
             continue;
         }
-        if (clientData->state == ESTABLISHED) {
+        if (m_tcpDataClient[iClient]->state == ESTABLISHED) {
             client.Send(buff, size);
         }
     }

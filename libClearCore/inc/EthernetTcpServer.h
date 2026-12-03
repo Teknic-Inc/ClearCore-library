@@ -41,8 +41,17 @@ namespace ClearCore {
 
     For more detailed information on the ClearCore Ethernet system, check out
     the \ref EthernetMain informational page.
+
+    \attention Breaking changes as of v1.8
+    - The EthernetTcp::ConnectionState() function now returns a pointer to an instance
+    of TcpData::TcpDataState instead of a pointer to an instance of TcpData.
+    - Copying of EthernetTcpServer class instances is disallowed.
+    - When creating an instance of EthernetTcpServer use `EthernetTcpServer server(PORT_NUM);`
+    rather than `EthernetTcpServer server = EthernetTcpServer(PORT_NUM);`
 **/
 class EthernetTcpServer : public EthernetTcp {
+    EthernetTcpServer(EthernetTcpServer const &) = delete;
+    void operator=(EthernetTcpServer const &s) = delete;
 
 public:
     /**
@@ -142,7 +151,7 @@ private:
     uint16_t m_serverPort;
 
     // TCP state for connected clients.
-    TcpData *m_tcpDataClient[CLIENT_MAX];
+    TcpData m_tcpDataClient[CLIENT_MAX];
 
 }; // EthernetTcpServer
 

@@ -349,6 +349,9 @@
     <Compile Include="inc\SysTimer.h">
       <SubType>compile</SubType>
     </Compile>
+    <Compile Include="src\TcpData.cpp">
+      <SubType>compile</SubType>
+    </Compile>
     <Compile Include="src\EncoderInput.cpp">
       <SubType>compile</SubType>
     </Compile>
